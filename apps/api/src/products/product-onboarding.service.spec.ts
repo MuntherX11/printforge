@@ -497,3 +497,56 @@ describe('M1/M2 numeric bounds (§4.7)', () => {
     void g;
   });
 });
+
+// ------------------------------------------------- unsliced projects and late plates
+
+describe('unsliced projects and a plate added later (2026-11-18, Al Zahraa medallion)', () => {
+  const JSZip = require('jszip');
+  const withModelSettings = async (buf: Buffer, xml: string) => {
+    const zip = await JSZip.loadAsync(buf);
+    zip.file('Metadata/model_settings.config', xml);
+    return zip.generateAsync({ type: 'nodebuffer' }) as Promise<Buffer>;
+  };
+
+  // threeMf() writes no model settings: the white base is filament 1, the gold relief filament 2, 3 on the plate.
+  it('an unsliced project keeps both colours its parts are set to (0 g each until sliced)', async () => {
+    const { h, onboarding } = setup();
+    const base = await threeMf([{ index: 1 }], {
+      sliceInfo: true,
+      projectSettings: { filament_settings_id: ['eSUN PLA+ @System', 'eSUN PLA+ @System'], filament_type: ['PLA', 'PLA'], filament_colour: ['#F4F4F2', '#D4AF37'] },
+    });
+    const xml = '<config><object id="3"><metadata key="extruder" value="1"/>'
+      + '<part id="1"><metadata key="extruder" value="1"/></part><part id="2"><metadata key="extruder" value="2"/></part></object>'
+      + '<plate><metadata key="plater_id" value="1"/>'
+      + [0, 1, 2].map((i) => `<model_instance><metadata key="object_id" value="3"/><metadata key="instance_id" value="${i}"/></model_instance>`).join('')
+      + '</plate></config>';
+    const buf = await withModelSettings(base, xml);
+    const out = await onboarding.onboardFromThreeMf(P, buf, { ...opts(), selectedPlates: [1], plateNames: { 1: 'Medallion' } });
+    const c = newComps(h).find((x: any) => x.description === 'Medallion');
+    expect(c).toMatchObject({ gramsUsed: 0, printMinutes: 0, isMultiColor: true, materialId: null });
+    const slots = h.db.t('componentMaterial').filter((m: any) => m.componentId === c.id).sort((a: any, b: any) => a.colorIndex - b.colorIndex);
+    expect(slots.map((s: any) => [s.colorIndex, s.gramsUsed])).toEqual([[0, 0], [1, 0]]);
+    expect(new Set(slots.map((s: any) => s.materialId)).size).toBe(2);
+    expect(out.warnings.map((w) => w.code)).toContain('PLATE_NOT_SLICED');
+  });
+
+  it('a ×N plate added to a part with no numbers yet gives it its per-unit grams and minutes', async () => {
+    const { h, onboarding } = setup();
+    // c4 as a part made from an unsliced plate: no per-unit numbers yet.
+    const c4 = comps(h).find((c: any) => c.id === 'c4');
+    c4.gramsUsed = 0; c4.printMinutes = 0;
+    const g = gcode({ labels: labels('key', 20), minutes: 110, toolGrams: [30], totalGrams: 30, types: ['PLA'], colours: ['#C0C0C0'] });
+    const out = await onboarding.onboardFromGcode(P, [file('Key x20.gcode', g)], opts({ units: new Map([[0, 20]]), targets: new Map([[0, 'c4']]) }));
+    const layout = h.db.t('plateLayout').find((l: any) => l.componentId === 'c4' && l.unitsPerPlate === 20);
+    expect(out.layoutsCreated).toEqual([{ componentId: 'c4', layoutId: layout.id, unitsPerPlate: 20 }]);
+    expect(comps(h).find((c: any) => c.id === 'c4')).toMatchObject({ gramsUsed: 1.5, printMinutes: 5.5, perUnitEstimatedFromLayoutId: layout.id });
+  });
+
+  it('a part that already has its own numbers keeps them when a ×N plate is added', async () => {
+    const { h, onboarding } = setup();
+    const before = { ...comps(h).find((c: any) => c.id === 'c4') };
+    const g = gcode({ labels: labels('key', 20), minutes: 110, toolGrams: [30], totalGrams: 30, types: ['PLA'], colours: ['#C0C0C0'] });
+    await onboarding.onboardFromGcode(P, [file('Key x20.gcode', g)], opts({ units: new Map([[0, 20]]), targets: new Map([[0, 'c4']]) }));
+    expect(comps(h).find((c: any) => c.id === 'c4')).toMatchObject({ gramsUsed: before.gramsUsed, printMinutes: before.printMinutes });
+  });
+});

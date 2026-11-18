@@ -135,7 +135,8 @@ export class ProductOnboardingService {
         key: plate.plateIndex, ref: { plateIndex: plate.plateIndex }, name, sourceName: `${name}.gcode`,
         gcode, gcodeFilename: gcode ? `${name}.gcode` : null, sliced, grams: plate.weightGrams,
         minutes: Math.round(plate.printSeconds / 60),
-        tools: plate.tools.filter((t) => t.filamentGrams > 0)
+        // An unsliced plate's colours carry no weight yet; keep them, they make the part's slots.
+        tools: plate.tools.filter((t) => t.filamentGrams > 0 || !sliced)
           .map((t) => ({ index: t.index, grams: t.filamentGrams, type: t.materialType, hex: t.colorHex ?? null, filament: t.filament ?? null })),
         componentColorChanges: plate.toolChanges, layoutColorChanges: plate.toolChanges,
         labels: { objectCount: plate.objectCount ?? null, objectModels: plate.objectModels ?? [], ignoredLabels: plate.ignoredLabels ?? [] },
@@ -300,13 +301,14 @@ export class ProductOnboardingService {
     for (const p of planned) {
       if (p.action !== 'SINGLE' && p.action !== 'PER_UNIT' && p.action !== 'PLACEHOLDER') continue;
       const key = `new-${specs.length}`;
-      const tools = p.action === 'PLACEHOLDER' ? p.item.tools.slice(0, 1) : p.item.tools;
-      const multi = p.action !== 'PLACEHOLDER' && tools.length >= 2;
+      const tools = p.item.tools;
+      // An unsliced plate keeps the colours its project assigns, with 0 g each until it is sliced.
+      const multi = tools.length >= 2;
       const slots: Array<{ colorIndex: number; materialId: string; grams: number }> = [];
       for (const t of tools) slots.push({ colorIndex: multi ? t.index : 0, materialId: await materialFor(p.item, t), grams: t.grams });
       const materialId = multi ? null : slots[0]?.materialId ?? null;
       specs.push({ p, key, sortOrder: nextSort++, multi, materialId, slots });
-      if (p.action !== 'PLACEHOLDER') {
+      {
         for (const s of multi ? slots : slots.slice(0, 1)) {
           newSlots.push({
             componentKey: key, description: p.item.name, colorIndex: s.colorIndex, materialId: s.materialId,
@@ -392,6 +394,7 @@ export class ProductOnboardingService {
         const attachmentId = await attach(p);
         const tools = toolsForComponent(target, it.tools);
         const layoutId = await this.createLayout(tx, target.id, p, attachmentId, tools);
+        await this.calibrateFromPlate(tx, target, p, layoutId, tools);
         layoutsCreated.push({ componentId: target.id, layoutId, unitsPerPlate: p.units });
         results.push({ ...it.ref, name: it.name, componentsCreated: 0, componentId: target.id, layoutId });
         const differ = slotsDifferWarning(target.description, tools.length ? tools.map((t) => t.index) : [0], componentSlotIndexes(target));
@@ -422,6 +425,35 @@ export class ProductOnboardingService {
       }
     }
     return { results, layoutsCreated, skipped, warnings, createdMaterials, defaultPrinterAssigned };
+  }
+
+  /**
+   * A part with no per-unit numbers yet (made from an unsliced plate, or not
+   * sliced) takes them from the ×N plate added to it: weight and time divided by
+   * N, and each colour's share of the plate's grams. Like an import's ×N plate,
+   * the part remembers the layout it was divided out of. A part that already has
+   * its own numbers keeps them.
+   */
+  private async calibrateFromPlate(tx: any, target: any, p: Planned, layoutId: string, tools: Tool[]): Promise<void> {
+    if (target.gramsUsed > 0 && target.printMinutes > 0) return;
+    const it = p.item;
+    const n = Math.max(1, p.units);
+    if (!(it.grams > 0) || !(it.minutes > 0)) return;
+    await tx.productComponent.update({
+      where: { id: target.id },
+      data: {
+        gramsUsed: Math.max(round2(it.grams / n), GRAMS_BOUNDS.min), printMinutes: Math.max(round1(it.minutes / n), MINUTES_BOUNDS.min),
+        perUnitEstimatedFromLayoutId: layoutId, pendingFirstSlice: false,
+      },
+    });
+    if (!isMultiColourComponent(target)) return;
+    const perPlate = new Map(slotsFor(tools, round2(it.grams)).map((s) => [s.colorIndex, s.gramsUsed]));
+    for (const m of target.materials as Array<{ colorIndex: number }>) {
+      await tx.componentMaterial.updateMany({
+        where: { componentId: target.id, colorIndex: m.colorIndex },
+        data: { gramsUsed: round2((perPlate.get(m.colorIndex) ?? 0) / n) },
+      });
+    }
   }
 
   private async createLayout(tx: any, componentId: string, p: Planned, attachmentId: string | null, tools: Tool[]): Promise<string> {

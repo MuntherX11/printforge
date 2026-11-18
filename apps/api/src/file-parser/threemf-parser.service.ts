@@ -3,6 +3,7 @@ import JSZip from 'jszip';
 import { GcodeParserService } from './gcode-parser.service';
 import { printerModelFromProjectSettings } from './printer-model';
 import { filamentsFromProjectSettings } from './slicer-filament';
+import { projectFilamentUse } from './project-filament-use';
 import { SlicerFilament, ThreeMfAnalysis, ThreeMfPlateInfo, ThreeMfToolInfo } from '@printforge/types';
 
 @Injectable()
@@ -85,6 +86,13 @@ export class ThreeMfParserService {
 
     analysis.totalPlates = plateStats.size;
 
+    // Unsliced plates: which filaments the project's objects use (model_settings.config).
+    const modelSettings = zip.file('Metadata/model_settings.config');
+    const painted = await this.anyPainted(zip);
+    const projectUse = modelSettings
+      ? projectFilamentUse(await modelSettings.async('string'), painted ? projectFilaments.length : 0)
+      : null;
+
     // Process all plates in parallel
     const THUMBNAIL_SIZE_LIMIT = 512 * 1024; // 512 KB
     const plateResults = await Promise.all(
@@ -138,6 +146,21 @@ export class ThreeMfParserService {
           if (gcodeAnalysis.printerModel) analysis.printerModel = analysis.printerModel ?? gcodeAnalysis.printerModel;
         }
 
+        // An unsliced plate names no filament weights: its colours are the
+        // filaments its objects and their parts are set to (or painted with).
+        if (!plate.tools.length && projectUse) {
+          const use = projectUse.forPlate(plateIndex);
+          plate.tools = use.extruders.map((index) => {
+            const f = projectFilaments[index];
+            return {
+              index, filamentGrams: 0,
+              ...(f?.colorHex ? { colorHex: `#${f.colorHex}` } : {}),
+              ...(f?.type ? { materialType: f.type.toUpperCase() } : {}),
+            };
+          });
+          if (plate.objectCount === null && use.instances > 0) plate.objectCount = use.instances;
+        }
+
         plate.tools = plate.tools.map(withIdentity);
 
         if (pngFile) {
@@ -155,6 +178,16 @@ export class ThreeMfParserService {
     analysis.plates = plateResults.sort((a: ThreeMfPlateInfo, b: ThreeMfPlateInfo) => a.plateIndex - b.plateIndex);
 
     return analysis;
+  }
+
+  /** True when any mesh carries per-triangle colour painting (`paint_color` / `mmu_segmentation`). */
+  private async anyPainted(zip: JSZip): Promise<boolean> {
+    const models = zip.file(/^3D\/.*\.model$/i);
+    for (const f of models) {
+      const text = await f.async('string');
+      if (/\s(paint_color|slic3rpe:mmu_segmentation|mmu_segmentation)="/.test(text)) return true;
+    }
+    return false;
   }
 
   /** `<filament id="2" type="PLA" color="#FFFFFF" used_g="307.52"/>` entries of one slice_info plate. */
