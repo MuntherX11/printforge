@@ -33,6 +33,7 @@ import { SliceModule } from './slice/slice.module';
 import { OrderPlatesModule } from './order-plates/order-plates.module';
 import { ChunkUploadsModule } from './chunk-uploads/chunk-uploads.module';
 import { ConfiguratorModule } from './configurator/configurator.module';
+import { ProductionScheduleModule } from './schedule/schedule.module';
 import { ScheduleModule } from '@nestjs/schedule';
 import { LowStockProcessor } from './worker/low-stock.processor';
 import { LowStockScheduler } from './worker/low-stock.scheduler';
@@ -78,6 +79,7 @@ import { HealthController } from './health/health.controller';
     OrderPlatesModule,
     ChunkUploadsModule,
     ConfiguratorModule,
+    ProductionScheduleModule,
     ScheduleModule.forRoot(),
   ],
   controllers: [HealthController, LowStockController],

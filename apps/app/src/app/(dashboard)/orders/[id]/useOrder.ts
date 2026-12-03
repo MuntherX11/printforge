@@ -33,6 +33,8 @@ export interface OrderDetail {
   total: number;
   paidAmount: number;
   createdAt: string;
+  /** Date-only (00:00 UTC); null without one. */
+  dueDate?: string | null;
   customer: { id: string; name: string; phone?: string | null } | null;
   items: OrderLine[];
   materialAvailability?: Array<{

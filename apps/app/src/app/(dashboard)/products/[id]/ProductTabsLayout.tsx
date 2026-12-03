@@ -128,7 +128,7 @@ export function ProductTabsLayout({ data, product, scope, readiness, printers, p
           />
         )}
         {tab === 'pricing' && (
-          <BulkPricingBody title="Bulk pricing" product={product} tiers={bulk} costVersion={data.costVersion} canEdit={data.canEdit} onSaved={reloadCost} />
+          <BulkPricingBody title="Bulk pricing" product={product} tiers={bulk} assemblyCharge={data.standardCost?.assemblyCharge ?? 0} costVersion={data.costVersion} canEdit={data.canEdit} onSaved={reloadCost} />
         )}
         {tab === 'photos' && (
           <PhotosBody title="Photos" productId={product.id} images={data.images} loadError={data.imagesError} canEdit={data.canEdit} onChanged={data.reloadImages} />

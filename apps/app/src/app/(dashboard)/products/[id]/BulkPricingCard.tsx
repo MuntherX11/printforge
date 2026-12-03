@@ -24,6 +24,8 @@ interface Props {
   /** The size being edited and its tiers as typed: page state (useBulkTiers), so unsaved tiers outlive this section. */
   tiers: BulkTiersState;
   costVersion: string | null;
+  /** Hand-work charge per unit (products with parts), already inside the floor's costs and never marked up. */
+  assemblyCharge?: number;
   canEdit: boolean;
   onSaved: () => void;
   /** Heading drawn by the tabs layout; the folded layout's row already says it. */
@@ -34,7 +36,8 @@ const TONE = { below: 'text-red-600 dark:text-red-400', thin: 'text-amber-700 da
 const cellInput = 'h-8 w-24 rounded-md border bg-white px-2 text-sm tabular-nums dark:bg-gray-800 dark:text-gray-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500';
 
 /** Bulk pricing (spec §5.2 H): fixed unit prices per quantity band, per size; margins warn, never block. */
-export function BulkPricingBody({ product, tiers, costVersion, canEdit, onSaved, title }: Props) {
+export function BulkPricingBody({ product, tiers, costVersion, assemblyCharge = 0, canEdit, onSaved, title }: Props) {
+  const charge = Number.isFinite(assemblyCharge) && assemblyCharge > 0 ? assemblyCharge : 0;
   const { toast } = useToast();
   const fmt = useFormatCurrency();
   const { sizeKey, setSizeKey, rows, setRows, saved } = tiers;
@@ -141,7 +144,8 @@ export function BulkPricingBody({ product, tiers, costVersion, canEdit, onSaved,
                   const next = qtys.find(q => c.minQty !== null && q > c.minQty);
                   const band = c.minQty !== null ? f?.bands.find(b => b.minQty === c.minQty) : undefined;
                   const price = c.unitPrice;
-                  const margin = band && price ? ((price - band.worstUnitCost) / price) * 100 : null;
+                  // The server's rule: the hand-work charge is taken off the price and out of the cost (it is not marked up).
+                  const margin = band && price !== null && price - charge > 0 ? ((price - band.worstUnitCost) / (price - charge)) * 100 : null;
                   return (
                     <tr key={r.key} className="border-b align-top last:border-0 dark:border-gray-800">
                       <td className="py-2 pr-3 whitespace-nowrap">{c.minQty !== null ? bandLabel(c.minQty, next) : '—'}</td>
@@ -179,7 +183,7 @@ export function BulkPricingBody({ product, tiers, costVersion, canEdit, onSaved,
                       <td className={cn('py-2 pr-3 whitespace-nowrap tabular-nums', margin !== null && TONE[marginTone(margin, thin)])}>
                         {margin === null ? '—' : `${formatPct(margin)}${margin < 0 ? ' below cost' : margin < thin ? ' thin' : ''}`}
                       </td>
-                      <td className="py-2 pr-3 tabular-nums">{band && thin < 100 ? fmt(band.worstUnitCost / (1 - thin / 100)) : '—'}</td>
+                      <td className="py-2 pr-3 tabular-nums">{band && thin < 100 ? fmt((band.worstUnitCost - charge) / (1 - thin / 100) + charge) : '—'}</td>
                       {canEdit && (
                         <td className="py-2">
                           <button type="button" aria-label={`Remove tier ${i + 1}`} onClick={() => setRows(rs => rs.filter(x => x.key !== r.key))}
@@ -200,7 +204,7 @@ export function BulkPricingBody({ product, tiers, costVersion, canEdit, onSaved,
           {canEdit && (rows.length > 0 || dirty) && <Button onClick={() => void save()} disabled={saving || !body || !dirty}>{saving ? 'Saving…' : 'Save tiers'}</Button>}
           {f?.unitCostAtOne != null && (
             <span className="text-xs text-gray-500 dark:text-gray-400 tabular-nums">
-              Cost per unit at qty 1 for {f.size.label}, standard colour: {fmt(f.unitCostAtOne)}{sizeKey === STANDARD_KEY ? ' (same as under Pricing)' : ''}
+              Cost per unit at qty 1 for {f.size.label}, standard colour: {fmt(f.unitCostAtOne)}{charge > 0 ? `, including hand work ${fmt(charge)} a unit` : sizeKey === STANDARD_KEY ? ' (same as under Pricing)' : ''}
             </span>
           )}
         </div>

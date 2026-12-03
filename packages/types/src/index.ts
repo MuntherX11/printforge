@@ -1064,6 +1064,7 @@ export type PlateLayoutSource = (typeof PlateLayoutSource)[keyof typeof PlateLay
 // In-app slicing: profiles, source models, slice runs (v2.18.0).
 export * from './slicer';
 export * from './order-plates';
+export * from './schedule';
 
 /** A blocking problem or non-blocking warning. Codes and messages are exact (spec §3.2). */
 export interface Problem {
@@ -1327,7 +1328,13 @@ export interface OptionCost extends OptionPair {
   /** Size on the standard colour x markup; null for a non-standard colour pair. */
   computedPrice: number | null;
   priceUpToDate: boolean;
+  /** Margin of the printed part: the hand-work charge is taken off the price and counted as its cost. */
   marginPct: number | null;
+  /**
+   * v2.20.0: hand-work charge per unit (Settings › Production `assemblyChargePerUnit`) for a
+   * product with parts, 0 otherwise. Already inside computedPrice, added after the markup.
+   */
+  assemblyCharge?: number;
 }
 
 /** One size x colour cell of the cost grid (spec §4.1.2). */

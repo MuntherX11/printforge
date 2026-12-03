@@ -9,7 +9,7 @@ import { likelyColour } from '../catalog-core/colour-words';
 import {
   colourOffered, orderedSizes, sizeKey, standardColourSellable, standardSizeSellable, type PairContext,
 } from '../catalog-core/option-pair';
-import { colourCostWarnings, printerOf, storedPriceOf } from '../catalog-core/pricing-core';
+import { assemblyChargeOf, colourCostWarnings, printerOf, storedPriceOf } from '../catalog-core/pricing-core';
 import type { CostSettings } from '../costing/costing.service';
 import type { MatchablePrinter } from '../file-parser/printer-match';
 import { baseColourKeyOf, colourLabel, isMultiColourComponent } from '../stock-ledger/colour-key';
@@ -149,6 +149,7 @@ function componentDetail(
     settings: extras.settings ?? null,
     pricingPrinter: printerOf(config),
     printers: extras.printers ?? [],
+    assemblyCharge: extras.settings ? assemblyChargeOf(config, extras.settings) : 0,
   });
   return {
     id: row.id,

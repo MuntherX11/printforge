@@ -7,6 +7,7 @@ import { Roles } from '../auth/decorators/roles.decorator';
 import { BomResolverService } from '../catalog-core/bom-resolver.service';
 import { CatalogRequestContext } from '../catalog-core/catalog-context';
 import { pairLabel } from '../catalog-core/option-pair';
+import { marginPctOf } from '../catalog-core/pricing-core';
 import { PricingService, type LineInput, type ResolvedLine } from '../catalog-core/pricing.service';
 import { MAX_LINES, parseItemsArray, parseStaffLine } from './order-lines';
 
@@ -114,7 +115,8 @@ export async function previewPricingLines(pricing: PricingService, resolver: Bom
       effectiveUnitPrice: r.unitPrice,
       priceSource: r.priceSource,
       unitCostFloor: r.floor,
-      marginPct: r.floor !== null && r.unitPrice > 0 ? Math.round(((r.unitPrice - r.floor) / r.unitPrice) * 1000) / 10 : null,
+      // The margin of the printed part, as the server's warnings count it: (price − charge − cost) / (price − charge).
+      marginPct: r.floor !== null ? marginPctOf(r.unitPrice, r.floor - r.assemblyCharge, r.assemblyCharge) : null,
       pairLabel: label,
       warnings: r.warnings.map((w) => w.message),
       warningCodes: r.warnings.map((w) => w.code),

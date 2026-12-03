@@ -74,7 +74,7 @@ export function ProductFoldedLayout({ data, product, scope, readiness, facts, pr
             canEdit={data.canEdit} loadPrinters={data.loadPrinters} onChanged={data.reloadCost} />
         );
       case 'bulk':
-        return <BulkPricingBody product={product} tiers={bulk} costVersion={data.costVersion} canEdit={data.canEdit} onSaved={reloadCost} />;
+        return <BulkPricingBody product={product} tiers={bulk} assemblyCharge={data.standardCost?.assemblyCharge ?? 0} costVersion={data.costVersion} canEdit={data.canEdit} onSaved={reloadCost} />;
       case 'hardware':
         return <HardwareBody productId={product.id} canEdit={data.canEdit} onChanged={reloadCost} />;
       case 'photos':

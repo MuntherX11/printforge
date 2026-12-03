@@ -17,6 +17,8 @@ import {
   coverage, coverageText, groupByPrinter, jobsPreview, needsSlicing, partSub, partTitle, summaryLine, warningSentences,
 } from './print-plan-model';
 import { planErrorText, planZipUrl, useOrderPrintPlan } from './useOrderPrintPlan';
+import { ReadyByCard, ReadySummary, ReadyTimeline, hasReadyBy } from '@/components/schedule/OrderReadyBy';
+import { useOrderReadyBy } from '@/lib/schedule/use-schedule';
 
 interface Props {
   orderId: string;
@@ -24,6 +26,8 @@ interface Props {
   canEdit: boolean;
   /** Jobs were made: the order page reloads (status, the job list). */
   onJobsCreated: () => void;
+  /** The order's due date: changing it reloads "Ready by" (its status depends on it). */
+  dueDate?: string | null;
 }
 
 type Confirm =
@@ -42,7 +46,7 @@ const outlineLink = 'inline-flex min-h-[40px] items-center justify-center rounde
  * that came out too full are warnings in plain sentences, never a stop.
  * Shows nothing for an order with nothing to print.
  */
-export function PrintFilesCard({ orderId, canEdit, onJobsCreated }: Props) {
+export function PrintFilesCard({ orderId, canEdit, onJobsCreated, dueDate }: Props) {
   const { toast } = useToast();
   const pp = useOrderPrintPlan(orderId);
   const { plan } = pp;
@@ -53,9 +57,15 @@ export function PrintFilesCard({ orderId, canEdit, onJobsCreated }: Props) {
   const warnings = useMemo(() => (plan ? warningSentences(plan) : []), [plan]);
   const rows = useMemo(() => (plan ? coverage(plan) : []), [plan]);
   const preview = useMemo(() => (plan ? jobsPreview(plan) : { ready: [], leftOut: [] }), [plan]);
+  // "Ready by" (v2.20.0) is asked again whenever a plate's printer, time, count or jobs change.
+  const planKey = useMemo(() => (plan?.plates ?? [])
+    .map(p => [p.id, p.printerId, p.status, p.plateCount, p.minutes, p.estMinutes, p.jobIds.length].join(':')).join('|'), [plan]);
+  const rb = useOrderReadyBy(orderId, `${dueDate ?? ''}#${planKey}`);
+  const readyBy = hasReadyBy(rb.data) ? rb.data : null;
+  const readyCard = readyBy ? <ReadyByCard ready={readyBy} /> : null;
 
   if (!plan) {
-    if (!pp.error) return null;
+    if (!pp.error) return pp.loading ? null : readyCard;
     return (
       <Card>
         <CardHeader><CardTitle>Print files</CardTitle></CardHeader>
@@ -69,7 +79,7 @@ export function PrintFilesCard({ orderId, canEdit, onJobsCreated }: Props) {
 
   const editable = canEdit && plan.plannable;
   const hasPlates = plan.plates.length > 0;
-  if (!hasPlates && (!editable || plan.needs.length === 0)) return null;
+  if (!hasPlates && (!editable || plan.needs.length === 0)) return readyCard;
 
   const busy = pp.busy !== null;
   const toSlice = plan.plates.filter(needsSlicing).length;
@@ -126,6 +136,7 @@ export function PrintFilesCard({ orderId, canEdit, onJobsCreated }: Props) {
             Reset to suggestion
           </LinkButton>
         )}
+        {readyBy && <div className="basis-full pt-2"><ReadySummary ready={readyBy} /></div>}
       </CardHeader>
 
       {!hasPlates ? (
@@ -139,6 +150,7 @@ export function PrintFilesCard({ orderId, canEdit, onJobsCreated }: Props) {
         </CardContent>
       ) : (
         <CardContent className="space-y-5 p-0 pb-6">
+          {readyBy && <div className="px-4 sm:px-6"><ReadyTimeline ready={readyBy} /></div>}
           <div className="space-y-3 px-4 sm:px-6">
             <p className="text-sm font-medium text-gray-800 dark:text-gray-200">{summaryLine(plan, groups)}</p>
             {warnings.length > 0 && (

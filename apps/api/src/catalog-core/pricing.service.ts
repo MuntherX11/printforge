@@ -8,7 +8,7 @@ import { CatalogRequestContext } from './catalog-context';
 import { costEngine, round3 } from './cost-engine';
 import { lineDescription, mapLegacyVariantId, pairLabel, stripHtml, validatePair, withLineNote, type Audience } from './option-pair';
 import {
-  bulkFloorOf, cellCostsOf, colourCostWarnings, computeCostVersion, optionCostOf, printerOf, storedPriceOf,
+  assemblyChargeOf, bulkFloorOf, cellCostsOf, colourCostWarnings, computedPriceOf, computeCostVersion, marginPctOf, optionCostOf, printerOf, storedPriceOf,
 } from './pricing-core';
 
 /**
@@ -49,6 +49,8 @@ export interface ResolvedLine {
   tierLineCount: number | null;
   tierSizeLabel: string | null;
   floor: number | null;
+  /** v2.20.0: hand-work charge per unit inside `floor` (and in a computed price); 0 when none. */
+  assemblyCharge: number;
   warnings: Problem[];
 }
 
@@ -160,7 +162,7 @@ export class PricingService {
         out.push({
           index: p.idx, productId: null, sizeOptionId: null, colourOptionId: null, variantId: null, description, quantity,
           unitPrice, totalPrice: round3(quantity * unitPrice), listUnitPrice: null, priceSource: 'MANUAL', tierMinQty: null,
-          priceOverrideReason: null, tierQuantity: null, tierLineCount: null, tierSizeLabel: null, floor: null, warnings,
+          priceOverrideReason: null, tierQuantity: null, tierLineCount: null, tierSizeLabel: null, floor: null, assemblyCharge: 0, warnings,
         });
         continue;
       }
@@ -202,17 +204,19 @@ export class PricingService {
         unitPrice = round3(autoUnitPrice);
       }
 
-      // Floor: the pair's own cost at the line's quantity
+      // Floor: the pair's own cost at the line's quantity, plus the hand work at what it is charged (v2.20.0)
       const bom = await this.resolver.resolve(config.product.id, { sizeOptionId: size?.id ?? null, colourOptionId: colour?.id ?? null }, ctx, db as any);
+      const charge = assemblyChargeOf(config, settings);
       let floor: number | null = null;
       if (bom.complete) {
         const r = costEngine.costForQuantity(bom, quantity, settings, printerOf(config), ctx.planCache);
-        if (r.complete) floor = r.unit;
+        if (r.complete) floor = round3(r.unit + charge);
       }
       if (opts.audience === 'STAFF') {
         if (floor === null) warnings.push({ code: 'BOM_INCOMPLETE', message: `${prefix}the cost of "${label}" can't be computed — check its components` });
         else if (unitPrice < floor) warnings.push({ code: 'BELOW_COST', message: `${prefix}${unitPrice.toFixed(3)} is below the cost of ${floor.toFixed(3)}` });
-        else if (unitPrice > 0 && ((unitPrice - floor) / unitPrice) * 100 < settings.thinMarginPercent) {
+        // The margin of the printed part: the charge comes off the price and off the floor alike.
+        else if (unitPrice - charge > 0 && (marginPctOf(unitPrice, floor - charge, charge) ?? 0) < settings.thinMarginPercent) {
           warnings.push({ code: 'THIN_MARGIN', message: `${prefix}margin under ${settings.thinMarginPercent} % (cost ${floor.toFixed(3)})` });
         }
         if (listUnitPrice !== null && unitPrice > listUnitPrice) warnings.push({ code: 'ABOVE_LIST', message: `${prefix}${unitPrice.toFixed(3)} is above the list price ${listUnitPrice.toFixed(3)}` });
@@ -238,6 +242,7 @@ export class PricingService {
         tierLineCount: opts.audience === 'STAFF' ? tq.lines : null,
         tierSizeLabel: size ? size.name : config.product.baseOptionLabel || 'Standard',
         floor,
+        assemblyCharge: charge,
         warnings,
       });
     }
@@ -292,12 +297,14 @@ export class PricingService {
    * Write prices (§3.8 "Price application"): the standard size and every SIZE,
    * each from its standard colour. Never from an incomplete BOM (the stored price
    * stays), never for a colour, and a size without components of its own keeps
-   * its legacy values.
+   * its legacy values. A product with parts gets the hand-work charge on top,
+   * after the markup (v2.20.0).
    */
   async recalcPricing(productId: string, db: Pick<PrismaService, 'product' | 'productVariant'> = this.prisma, ctx = new CatalogRequestContext()) {
     const config = await this.resolver.requireConfig(productId, ctx, db as any);
     const settings = await this.settings(ctx);
     const printer = printerOf(config);
+    const charge = assemblyChargeOf(config, settings);
     const results: Array<{ sizeOptionId: string | null; written: boolean; price: number | null; problems: Problem[] }> = [];
     for (const size of [null, ...optionsOfKind(config, 'SIZE')]) {
       const bom = this.resolver.resolveWithConfig(config, { sizeOptionId: size?.id ?? null, colourOptionId: null });
@@ -308,7 +315,7 @@ export class PricingService {
       const cost = costEngine.unitCostAtOne(bom, settings, printer);
       const estimatedGrams = round3(bom.components.reduce((s, c) => s + c.quantity * c.gramsPerUnit, 0));
       const estimatedMinutes = round3(bom.components.reduce((s, c) => s + c.quantity * c.minutesPerUnit, 0));
-      const price = cost.complete ? round3(cost.unit * cost.markup.multiplier) : null;
+      const price = cost.complete ? computedPriceOf(cost.unit, settings, printer, charge) : null;
       const data: Record<string, number> = { estimatedGrams, estimatedMinutes };
       if (price !== null) data.basePrice = price;
       if (size) await db.productVariant.update({ where: { id: size.id }, data });

@@ -260,7 +260,7 @@ describe('CostingService', () => {
     });
   });
   describe('loadSettings (spec §0.2 "Settings read once")', () => {
-    it('reads the five cost settings plus thin_margin_percent (default 20)', async () => {
+    it('reads the five cost settings plus thin_margin_percent (default 20) and the hand-work charge (default 0.01)', async () => {
       expect(await service.loadSettings()).toEqual({
         overheadPercent: 15,
         purgeWasteGrams: 5,
@@ -268,6 +268,7 @@ describe('CostingService', () => {
         machineHourlyRate: 0.4,
         markupMultiplier: 2.5,
         thinMarginPercent: 20,
+        assemblyChargePerUnit: 0.01,
       });
     });
 

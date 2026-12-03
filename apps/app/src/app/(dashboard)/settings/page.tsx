@@ -15,6 +15,7 @@ import { useToast } from '@/components/ui/toast';
 import { AddonsManager } from '@/components/settings/addons-manager';
 import { FilamentBrandsManager } from '@/components/settings/filament-brands-manager';
 import { SlicerProfilesManager } from '@/components/settings/slicer-profiles';
+import { ProductionScheduleSettings } from '@/components/settings/production-schedule';
 
 export default function SettingsPage() {
   const { toast } = useToast();
@@ -335,6 +336,9 @@ export default function SettingsPage() {
 
         <Button type="submit" disabled={saving}>{saving ? 'Saving...' : 'Save Settings'}</Button>
       </form>
+
+      {/* Working hours and planning numbers for the production schedule (v2.20.0) */}
+      <ProductionScheduleSettings />
 
       {/* Database Backups (outside the settings form — read-only panel) */}
       <Card>

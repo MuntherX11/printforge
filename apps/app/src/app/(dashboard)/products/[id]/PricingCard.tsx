@@ -231,6 +231,9 @@ export function PricingBody({ product, cost, standardCost, costError, canEdit, l
           <p className="flex flex-wrap gap-x-5 gap-y-1 text-sm text-gray-600 dark:text-gray-400">
             <span>Markup <Fact>{c.markup.multiplier}×</Fact> {markupSub}</span>
             <span>Colour changes: {colourChanges}</span>
+            {(c.assemblyCharge ?? 0) > 0 && (
+              <span>Hand work <Fact>{formatCurrency(c.assemblyCharge ?? 0)}</Fact> a unit, added after the markup</span>
+            )}
             {range?.standard && range.standard.costPerUnit !== null && (
               <span>
                 Standard colour ({range.standard.colourLabel}): <Fact>{formatCurrency(range.standard.costPerUnit)}</Fact>

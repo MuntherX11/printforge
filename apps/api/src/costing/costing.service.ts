@@ -1,6 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { PrismaService } from '../common/prisma/prisma.service';
 import { SettingsService } from '../settings/settings.service';
+import { readScheduleSettings, SCHEDULE_SETTINGS_KEY } from '../schedule/schedule-settings';
 import {
   CostBreakdown,
   MultiColorCostBreakdown,
@@ -23,6 +24,12 @@ export interface CostSettings {
   machineHourlyRate: number;
   markupMultiplier: number;
   thinMarginPercent: number;
+  /**
+   * v2.20.0: what a customer pays per unit for the hand work of a product with parts
+   * (Settings › Production). Added to such a product's computed price after the markup.
+   * Absent = 0.
+   */
+  assemblyChargePerUnit?: number;
 }
 
 const COST_SETTING_DEFAULTS = {
@@ -90,13 +97,14 @@ export class CostingService {
       const n = parseFloat(raw);
       return Number.isFinite(n) ? n : null;
     };
-    const [overhead, purge, electricity, machine, markup, thin] = await Promise.all([
+    const [overhead, purge, electricity, machine, markup, thin, production] = await Promise.all([
       read('overhead_percent'),
       read('purge_waste_grams'),
       read('electricity_rate_kwh'),
       read('machine_hourly_rate'),
       read('markup_multiplier'),
       read('thin_margin_percent'),
+      this.settingsService.get(SCHEDULE_SETTINGS_KEY, ''),
     ]);
     let thinMarginPercent: number = COST_SETTING_DEFAULTS.thin_margin_percent;
     if (thin === null || thin < 0 || thin > 100) {
@@ -112,6 +120,7 @@ export class CostingService {
       machineHourlyRate: machine ?? COST_SETTING_DEFAULTS.machine_hourly_rate,
       markupMultiplier: markup ?? COST_SETTING_DEFAULTS.markup_multiplier,
       thinMarginPercent,
+      assemblyChargePerUnit: readScheduleSettings(production).assemblyChargePerUnit,
     };
   }
 

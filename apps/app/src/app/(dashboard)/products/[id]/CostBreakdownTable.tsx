@@ -102,7 +102,7 @@ export function CostBreakdownTable({ cost }: { cost: OptionCost }) {
             <TableCell className="text-gray-600 dark:text-gray-400">
               {cost.computedPrice !== null && !cost.priceUpToDate
                 ? `stored price; the current calculation is ${formatAmount(cost.computedPrice)}`
-                : cost.computedPrice !== null ? 'cost × markup, per unit' : 'the size\'s price (colour doesn\'t change it)'}
+                : cost.computedPrice !== null ? ((cost.assemblyCharge ?? 0) > 0 ? `cost × markup + hand work ${formatAmount(cost.assemblyCharge ?? 0)} a unit` : 'cost × markup, per unit') : 'the size\'s price (colour doesn\'t change it)'}
             </TableCell>
             <TableCell className="text-right tabular-nums font-semibold dark:text-gray-100">
               {price === null ? 'Not set' : formatCurrency(price)}

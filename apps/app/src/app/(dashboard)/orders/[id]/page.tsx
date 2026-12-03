@@ -350,7 +350,7 @@ export default function OrderDetailPage() {
       })()}
 
       {/* The plates this order needs per printer, sliced and downloadable here (v2.19.0). */}
-      <PrintFilesCard orderId={String(id)} canEdit={canEdit} onJobsCreated={reload} />
+      <PrintFilesCard orderId={String(id)} canEdit={canEdit} onJobsCreated={reload} dueDate={order.dueDate ?? null} />
 
       {/* The slicer files for this order, so the operator doesn't have to go
           find them in the product catalogue. */}

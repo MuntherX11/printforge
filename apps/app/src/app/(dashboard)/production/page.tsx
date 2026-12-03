@@ -14,7 +14,7 @@ import { useFormatCurrency } from '@/lib/locale-context';
 import { useToast } from '@/components/ui/toast';
 import { Pagination } from '@/components/ui/pagination';
 import type { ApiPaginatedResponse, ApiProductionJob, ApiJobQueue, ApiJobFailureStats } from '@/lib/types/api';
-import { Plus, AlertTriangle, Shuffle, LayoutList, ListChecks, Hammer } from 'lucide-react';
+import { Plus, AlertTriangle, Shuffle, LayoutList, ListChecks, Hammer, CalendarClock } from 'lucide-react';
 import { CameraViewer } from '@/components/camera-viewer';
 import { SharedPlateNote } from '@/components/production/SharedPlateNote';
 
@@ -78,9 +78,10 @@ export default function ProductionPage() {
 
   return (
     <div className="space-y-6">
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-2">
         <h1 className="text-2xl font-bold text-gray-900 dark:text-gray-100">Production</h1>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
+          <Link href="/production/schedule"><Button variant="outline"><CalendarClock className="h-4 w-4 mr-2" /> Schedule</Button></Link>
           <Button variant="outline" onClick={handleAutoAssign} disabled={assigning}>
             <Shuffle className="h-4 w-4 mr-2" /> {assigning ? 'Assigning...' : 'Auto-Assign'}
           </Button>

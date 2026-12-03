@@ -18,6 +18,33 @@ export function printerOf(config: ProductConfig): PricingPrinter | null {
   return config.printer ? { name: config.printer.name, hourlyRate: config.printer.hourlyRate, wattage: config.printer.wattage, markupMultiplier: config.printer.markupMultiplier } : null;
 }
 
+/**
+ * Hand work (v2.20.0): a product that needs parts (keychain rings, clicker
+ * mechanisms — ProductPart rows) is charged `assemblyChargePerUnit` a unit on
+ * top of its computed price, as it is: added after the markup, never
+ * multiplied by it. A price typed by hand is never touched.
+ *
+ * Floors and margins count the charge on both sides: the hand work costs what
+ * it is charged, so adding it never makes a margin look thinner nor a price
+ * fall below cost.
+ */
+export function assemblyChargeOf(config: Pick<ProductConfig, 'parts'>, settings: Pick<CostSettings, 'assemblyChargePerUnit'>): number {
+  const c = settings.assemblyChargePerUnit;
+  return config.parts.length > 0 && typeof c === 'number' && Number.isFinite(c) && c > 0 ? round3(c) : 0;
+}
+
+/** The computed price of a size: round3(cost × markup), then the hand-work charge added as it is. */
+export function computedPriceOf(unit: number, settings: CostSettings, printer: PricingPrinter | null, charge: number): number {
+  return round3(priceFromCost(unit, settings, printer) + charge);
+}
+
+/** Margin % of the printed part: the charge is taken off the price and counted as the cost of the hand work. */
+export function marginPctOf(price: number | null | undefined, cost: number, charge: number): number | null {
+  if (!price || !(price > 0)) return null;
+  const base = price - charge;
+  return base > 0 ? round1(((base - cost) / base) * 100) : null;
+}
+
 /** The size's stored price: Product.basePrice for the standard size, ProductVariant.basePrice for a size. */
 export function storedPriceOf(config: ProductConfig, size: OptionRow | null): number | null {
   return size ? size.basePrice : config.product.basePrice;
@@ -28,7 +55,8 @@ export function optionCostOf(config: ProductConfig, bom: ResolvedBom, cost: Cost
   const size = bom.sizeOptionId ? config.options.find((o) => o.id === bom.sizeOptionId) ?? null : null;
   const storedPrice = storedPriceOf(config, size);
   const standardColour = bom.colourOptionId === null;
-  const computedPrice = standardColour && cost.complete ? priceFromCost(cost.unit, settings, printerOf(config)) : null;
+  const charge = assemblyChargeOf(config, settings);
+  const computedPrice = standardColour && cost.complete ? computedPriceOf(cost.unit, settings, printerOf(config), charge) : null;
   const perUnit = cost.perUnit;
   return {
     sizeOptionId: bom.sizeOptionId,
@@ -49,7 +77,8 @@ export function optionCostOf(config: ProductConfig, bom: ResolvedBom, cost: Cost
     storedPrice,
     computedPrice,
     priceUpToDate: standardColour ? computedPrice !== null && storedPrice !== null && Math.abs(storedPrice - computedPrice) < 0.0005 : true,
-    marginPct: perUnit && storedPrice && storedPrice > 0 ? round1(((storedPrice - perUnit.total) / storedPrice) * 100) : null,
+    marginPct: perUnit ? marginPctOf(storedPrice, perUnit.total, charge) : null,
+    assemblyCharge: charge,
   };
 }
 
@@ -67,6 +96,7 @@ export function cellCostsOf(config: ProductConfig, ctx: PairContext, settings: C
   const sizes: Array<OptionRow | null> = [null, ...optionsOfKind(config, 'SIZE')];
   const colours: Array<OptionRow | null> = [null, ...optionsOfKind(config, 'COLOUR')];
   const printer = printerOf(config);
+  const charge = assemblyChargeOf(config, settings);
   const cells: CellCost[] = [];
   for (const size of sizes) {
     const price = storedPriceOf(config, size);
@@ -90,7 +120,7 @@ export function cellCostsOf(config: ProductConfig, ctx: PairContext, settings: C
         complete: cost.complete,
         costPerUnit,
         price,
-        marginPct: costPerUnit !== null && price && price > 0 ? round1(((price - costPerUnit) / price) * 100) : null,
+        marginPct: costPerUnit !== null ? marginPctOf(price, costPerUnit, charge) : null,
         deltaVsStandardPct: costPerUnit !== null && standardCost !== null && standardCost > 0 ? round1(((costPerUnit - standardCost) / standardCost) * 100) : null,
         problems: cost.problems,
         warnings: bom.warnings,
@@ -134,6 +164,8 @@ export function computeCostVersion(config: ProductConfig, settings: CostSettings
     parts: config.parts.map((p) => [p.partId, p.quantity, p.unitCost]).sort(),
     materials: [...config.materials.values()].map((m) => [m.id, m.costPerGram]).sort(),
     settings: [settings.overheadPercent, settings.purgeWasteGrams, settings.electricityRateKwh, settings.machineHourlyRate, settings.markupMultiplier],
+    // Only a product with parts depends on the hand-work charge; the others keep their version.
+    ...(assemblyChargeOf(config, settings) > 0 ? { assembly: assemblyChargeOf(config, settings) } : {}),
   };
   return createHash('sha1').update(JSON.stringify(canonical)).digest('hex').slice(0, 16);
 }
@@ -154,6 +186,8 @@ export function bulkFloorOf(
 ): BulkFloor {
   const size = sizeOptionId ? config.options.find((o) => o.id === sizeOptionId) ?? null : null;
   const printer = printerOf(config);
+  // The floor counts the hand work at what it is charged (a tier price typed by hand is compared with it).
+  const charge = assemblyChargeOf(config, settings);
   const standard = resolveInConfig(config, sizeOptionId, null);
   const colourRows = optionsOfKind(config, 'COLOUR').filter((c) => c.isActive && !isExcluded(c, sizeOptionId));
   const problems: Problem[] = [...standard.problems];
@@ -169,7 +203,7 @@ export function bulkFloorOf(
   const colourLabelOf = (c: OptionRow | null) => (c ? c.name : standardColourLabel(config));
   const atOne = colourBoms.map(({ colour, bom }) => {
     const r = costEngine.unitCostAtOne(bom, settings, printer);
-    return { colourOptionId: colour?.id ?? null, label: colourLabelOf(colour), unitCostAtOne: r.complete ? r.unit : null };
+    return { colourOptionId: colour?.id ?? null, label: colourLabelOf(colour), unitCostAtOne: r.complete ? round3(r.unit + charge) : null };
   });
   const available = standard.complete;
   const qtys = [...new Set(minQtys)].filter((q) => Number.isInteger(q) && q >= 1).sort((a, b) => a - b);
@@ -207,11 +241,11 @@ export function bulkFloorOf(
       bands.push({
         minQty: lo,
         maxQty: last ? null : hi,
-        worstUnitCost: round3(worst),
+        worstUnitCost: round3(worst + charge),
         worstAtQty: worstAt,
         worstColour: { colourOptionId: worstColour?.id ?? null, label: colourLabelOf(worstColour) },
-        standardWorstUnitCost: round3(standardWorst),
-        unitCostAtMin: round3(atMin),
+        standardWorstUnitCost: round3(standardWorst + charge),
+        unitCostAtMin: round3(atMin + charge),
         basis: standard.components.map((c) => ({
           componentId: c.componentId,
           description: c.description,

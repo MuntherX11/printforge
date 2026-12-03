@@ -1,6 +1,7 @@
 import type { ComponentPlateRow, FileRef } from '@printforge/types';
 import type { ResolvedBom, ResolvedComponent } from '../catalog-core/bom-resolve';
-import { costEngine, round1, type PricingPrinter } from '../catalog-core/cost-engine';
+import { costEngine, type PricingPrinter } from '../catalog-core/cost-engine';
+import { marginPctOf } from '../catalog-core/pricing-core';
 import type { CostSettings } from '../costing/costing.service';
 import { matchPrinter, type MatchablePrinter } from '../file-parser/printer-match';
 
@@ -38,6 +39,8 @@ export interface PlateRowsInput {
   settings: CostSettings | null;
   pricingPrinter: PricingPrinter | null;
   printers: ReadonlyArray<MatchablePrinter>;
+  /** v2.20.0: hand-work charge per unit of a product with parts (in its list price); 0 or absent when none. */
+  assemblyCharge?: number;
 }
 
 /** The unit price for N units: the highest tier with minQty ≤ N, else the list price. */
@@ -83,7 +86,8 @@ export function plateRowsOf(input: PlateRowsInput): ComponentPlateRow[] {
     const p = base.layoutId === null
       ? { price: input.listPrice, source: input.listPrice === null ? null : ('LIST' as const), tierMinQty: null }
       : priceForUnits(base.unitsPerPlate, input.listPrice, input.tiers);
-    const margin = base.costPerUnit !== null && p.price !== null && p.price > 0 ? round1(((p.price - base.costPerUnit) / p.price) * 100) : null;
+    // The margin of the printed part: (price − charge − cost) / (price − charge), the server's one rule.
+    const margin = base.costPerUnit !== null ? marginPctOf(p.price, base.costPerUnit, input.assemblyCharge ?? 0) : null;
     return {
       ...base, pricePerUnit: p.price, priceSource: p.source, tierMinQty: p.tierMinQty, marginPct: margin, printer: printerOf(base.slicedFor),
       // Sliced in the app: the plate belongs to that printer (a job never mixes plates of two).
