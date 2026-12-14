@@ -40,8 +40,8 @@ export class ProductsController {
   /** P1 */
   @Get()
   @UseGuards(StaffGuard)
-  findAll(@Query('page') page?: string, @Query('limit') limit?: string) {
-    return this.products.list(page, limit);
+  findAll(@Query('page') page?: string, @Query('limit') limit?: string, @Query('category') category?: string) {
+    return this.products.list(page, limit, category);
   }
 
   /** P2 */

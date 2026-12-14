@@ -333,6 +333,9 @@ export interface ApiProduct {
   coverImageUrl?: string | null;
   isActive: boolean;
   defaultPrinterId: string | null;
+  /** P1: the product's category; null = uncategorised. */
+  categoryId?: string | null;
+  category?: { id: string; name: string } | null;
   createdAt: string;
   updatedAt: string;
   components?: ApiProductComponent[];
@@ -343,6 +346,20 @@ export interface ApiProduct {
   _count?: {
     components: number;
   };
+}
+
+export interface ApiProductCategory {
+  id: string;
+  name: string;
+  sortOrder: number;
+  productCount: number;
+}
+
+/** GET /product-categories */
+export interface ApiProductCategoryList {
+  categories: ApiProductCategory[];
+  uncategorised: number;
+  total: number;
 }
 
 // ============ PRINTERS ============

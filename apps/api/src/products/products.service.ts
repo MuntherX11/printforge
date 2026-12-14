@@ -12,6 +12,7 @@ import { paginatedResponse } from '../common/dto/pagination.dto';
 import { PartsService } from '../parts/parts.service';
 import { parseColourKey } from '../stock-ledger/colour-key';
 import { CONVERTED_BLOCKER, CONVERTED_TAIL, liveConversion } from './option-conversion-rules';
+import { categoryWhere } from './product-categories.service';
 import { activeProductView, catalogDetailView, catalogProductView } from './product-catalog-views';
 import { buildProductDetail, coverUrl, DETAIL_INCLUDE, type AttachmentLite } from './product-detail';
 import { containedUploadPath } from './product-images.service';
@@ -52,6 +53,7 @@ export class ProductsService {
     const input = parseProductCreate(body);
     await assertSkuFree(this.prisma, input.sku);
     await this.assertPrinter(input.defaultPrinterId);
+    await this.assertCategory(input.categoryId);
     const p = await this.prisma.product.create({ data: input as any, select: { id: true } });
     return this.findOne(p.id);
   }
@@ -62,9 +64,19 @@ export class ProductsService {
     if (!printer) throw new BadRequestException('Unknown printer');
   }
 
-  /** P1: flat list, or paginated when `page` is given. */
-  async list(rawPage?: unknown, rawLimit?: unknown) {
-    const include = { _count: { select: { components: true } }, images: true, variants: { select: { kind: true, isActive: true } } } as const;
+  private async assertCategory(id: string | null | undefined) {
+    if (!id) return;
+    const category = await this.prisma.productCategory.findUnique({ where: { id }, select: { id: true } });
+    if (!category) throw new BadRequestException('Unknown category');
+  }
+
+  /** P1: flat list, or paginated when `page` is given. `category`: absent = all, 'none' = uncategorised, else a category id. */
+  async list(rawPage?: unknown, rawLimit?: unknown, rawCategory?: unknown) {
+    const where = categoryWhere(rawCategory);
+    const include = {
+      _count: { select: { components: true } }, images: true, variants: { select: { kind: true, isActive: true } },
+      category: { select: { id: true, name: true } },
+    } as const;
     const shape = (rows: any[]) =>
       rows.map(({ images, variants, ...p }) => ({
         ...p,
@@ -73,12 +85,12 @@ export class ProductsService {
         colourCount: variants.filter((v: any) => v.kind === 'COLOUR' && v.isActive).length,
       }));
     if (rawPage === undefined) {
-      return shape(await this.prisma.product.findMany({ orderBy: { name: 'asc' }, include }));
+      return shape(await this.prisma.product.findMany({ where, orderBy: { name: 'asc' }, include }));
     }
     const { page, limit } = parsePage(rawPage, rawLimit);
     const [data, total] = await Promise.all([
-      this.prisma.product.findMany({ orderBy: { name: 'asc' }, include, take: limit, skip: (page - 1) * limit }),
-      this.prisma.product.count(),
+      this.prisma.product.findMany({ where, orderBy: { name: 'asc' }, include, take: limit, skip: (page - 1) * limit }),
+      this.prisma.product.count({ where }),
     ]);
     return paginatedResponse(shape(data), total, { page, limit } as any);
   }
@@ -172,6 +184,7 @@ export class ProductsService {
     if (!current) throw new NotFoundException('Product not found');
     if (input.sku) await assertSkuFree(this.prisma, input.sku, { productId: id });
     if (input.defaultPrinterId) await this.assertPrinter(input.defaultPrinterId);
+    if (input.categoryId) await this.assertCategory(input.categoryId);
     if (Object.keys(input).length) await this.prisma.product.update({ where: { id }, data: input as any });
     const reprice = (input.colorChanges !== undefined && input.colorChanges !== current.colorChanges)
       || (input.defaultPrinterId !== undefined && input.defaultPrinterId !== current.defaultPrinterId);

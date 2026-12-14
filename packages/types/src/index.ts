@@ -1248,6 +1248,8 @@ export interface ProductDetail {
   standardColourSellable: boolean | null;
   surplusPolicy: SurplusPolicy;
   defaultPrinterId: string | null;
+  /** The product's category; null = uncategorised. */
+  categoryId: string | null;
   defaultPrinter: { id: string; name: string; hourlyRate: number; wattage: number; markupMultiplier: number } | null;
   createdAt: string;
   updatedAt: string;

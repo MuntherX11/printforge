@@ -8,7 +8,7 @@ import { Select } from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
 import { api } from '@/lib/api';
 import { policyLabel } from '@/lib/product-format';
-import type { ProductDetail, SurplusPolicy } from '@/lib/types/api';
+import type { ApiProductCategoryList, ProductDetail, SurplusPolicy } from '@/lib/types/api';
 
 interface Props {
   product: ProductDetail;
@@ -26,6 +26,7 @@ interface Form {
   standardColourLabel: string;
   surplusPolicy: SurplusPolicy;
   colorChanges: string;
+  categoryId: string;
 }
 
 function formOf(p: ProductDetail): Form {
@@ -37,6 +38,7 @@ function formOf(p: ProductDetail): Form {
     standardColourLabel: p.standardColourLabel ?? '',
     surplusPolicy: p.surplusPolicy,
     colorChanges: String(p.colorChanges ?? 0),
+    categoryId: p.categoryId ?? '',
   };
 }
 
@@ -67,6 +69,7 @@ export function EditProductDialog({ product, open, onClose, onSaved }: Props) {
   const [form, setForm] = useState<Form>(() => formOf(product));
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [categories, setCategories] = useState<Array<{ value: string; label: string }>>([]);
   // Slicer weights already include purge, so the purge input would double-count it.
   const showPurge = !product.hasSlicerComponent;
 
@@ -76,6 +79,9 @@ export function EditProductDialog({ product, open, onClose, onSaved }: Props) {
     if (open) {
       setForm(formOf(product));
       setError(null);
+      api.get<ApiProductCategoryList>('/product-categories')
+        .then((l) => setCategories(l.categories.map((c) => ({ value: c.id, label: c.name }))))
+        .catch(() => setCategories([]));
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
@@ -98,6 +104,7 @@ export function EditProductDialog({ product, open, onClose, onSaved }: Props) {
         baseOptionLabel: orNull(form.baseOptionLabel),
         standardColourLabel: orNull(form.standardColourLabel),
         surplusPolicy: form.surplusPolicy,
+        categoryId: form.categoryId || null,
         ...(showPurge ? { colorChanges: Number(form.colorChanges) } : {}),
       });
       onSaved();
@@ -119,6 +126,12 @@ export function EditProductDialog({ product, open, onClose, onSaved }: Props) {
           value={form.description}
           placeholder="Leave empty for no description"
           onChange={e => set('description', e.target.value)}
+        />
+        <Select
+          label="Category"
+          value={form.categoryId}
+          onChange={e => set('categoryId', e.target.value)}
+          options={[{ value: '', label: 'Uncategorised' }, ...categories]}
         />
         <Input
           label="SKU"

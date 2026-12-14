@@ -11,8 +11,9 @@ import { api } from '@/lib/api';
 import { useFormatCurrency } from '@/lib/locale-context';
 import { useLineItems } from '@/hooks/use-line-items';
 import { LineItemFields, focusLineQty } from '@/components/orders/LineItemFields';
+import { QuickAddCustomerDialog } from '@/components/orders/QuickAddCustomerDialog';
 import type { ApiActiveProduct, ApiCustomer } from '@/lib/types/api';
-import { Plus, AlertTriangle } from 'lucide-react';
+import { Plus, AlertTriangle, UserPlus } from 'lucide-react';
 import { useToast } from '@/components/ui/toast';
 
 interface Shortage {
@@ -32,6 +33,8 @@ export default function NewOrderPage() {
   const formatCurrency = useFormatCurrency();
   const { toast } = useToast();
   const [customers, setCustomers] = useState<ApiCustomer[]>([]);
+  const [customerId, setCustomerId] = useState('');
+  const [addCustomerOpen, setAddCustomerOpen] = useState(false);
   const [products, setProducts] = useState<ApiActiveProduct[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
@@ -43,7 +46,7 @@ export default function NewOrderPage() {
   const { items, addItem, subtotal } = lines;
 
   useEffect(() => {
-    api.get<ApiCustomer[] | { data: ApiCustomer[] }>('/customers')
+    api.get<ApiCustomer[] | { data: ApiCustomer[] }>('/customers?limit=1000&sortBy=name&sortOrder=asc')
       .then(r => setCustomers(Array.isArray(r) ? r : r?.data ?? []))
       .catch((err: unknown) => toast('error', errorText(err, 'Failed to load')));
     api.get<ApiActiveProduct[]>('/products/active').then(setProducts).catch((err: unknown) => toast('error', errorText(err, 'Failed to load')));
@@ -94,7 +97,7 @@ export default function NewOrderPage() {
 
     try {
       await api.post('/orders', {
-        customerId: form.get('customerId'),
+        customerId,
         notes: form.get('notes') || undefined,
         dueDate: form.get('dueDate') || undefined,
         items: validItems.map(lines.payload),
@@ -142,12 +145,21 @@ export default function NewOrderPage() {
 
         <Card>
           <CardContent className="pt-6 space-y-4">
-            <Select
-              name="customerId"
-              label="Customer"
-              options={[{ value: '', label: 'Select customer...' }, ...customers.map(c => ({ value: c.id, label: c.name }))]}
-              required
-            />
+            <div className="flex items-end gap-2">
+              <div className="flex-1">
+                <Select
+                  name="customerId"
+                  label="Customer"
+                  value={customerId}
+                  onChange={e => setCustomerId(e.target.value)}
+                  options={[{ value: '', label: 'Select customer...' }, ...customers.map(c => ({ value: c.id, label: c.name }))]}
+                  required
+                />
+              </div>
+              <Button type="button" variant="outline" onClick={() => setAddCustomerOpen(true)}>
+                <UserPlus className="h-4 w-4 mr-1" /> New customer
+              </Button>
+            </div>
             <div className="grid grid-cols-2 gap-4">
               <Input name="dueDate" label="Due Date" type="date" />
               <Textarea name="notes" label="Notes" />
@@ -188,6 +200,15 @@ export default function NewOrderPage() {
           <Button type="button" variant="outline" onClick={() => router.back()}>Cancel</Button>
         </div>
       </form>
+      <QuickAddCustomerDialog
+        open={addCustomerOpen}
+        onClose={() => setAddCustomerOpen(false)}
+        onCreated={c => {
+          setCustomers(cs => [...cs.filter(x => x.id !== c.id), c].sort((a, b) => a.name.localeCompare(b.name)));
+          setCustomerId(c.id);
+          toast('success', `Customer "${c.name}" added`);
+        }}
+      />
     </div>
   );
 }

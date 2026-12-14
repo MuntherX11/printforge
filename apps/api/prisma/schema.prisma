@@ -218,20 +218,22 @@ model JobPart {
 // ============ PRODUCTS (BOM) ============
 
 model Product {
-  id               String   @id @default(cuid())
+  id               String           @id @default(cuid())
   name             String
   description      String?
-  sku              String?  @unique
-  estimatedMinutes Float    @default(0)
-  estimatedGrams   Float    @default(0)
-  colorChanges     Int      @default(0)
-  basePrice        Float    @default(0)
+  sku              String?          @unique
+  estimatedMinutes Float            @default(0)
+  estimatedGrams   Float            @default(0)
+  colorChanges     Int              @default(0)
+  basePrice        Float            @default(0)
   imageUrl         String?
-  isActive         Boolean  @default(true)
+  isActive         Boolean          @default(true)
   defaultPrinterId String?
-  defaultPrinter   Printer? @relation(fields: [defaultPrinterId], references: [id])
-  createdAt        DateTime @default(now())
-  updatedAt        DateTime @updatedAt
+  defaultPrinter   Printer?         @relation(fields: [defaultPrinterId], references: [id])
+  categoryId       String?
+  category         ProductCategory? @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+  createdAt        DateTime         @default(now())
+  updatedAt        DateTime         @updatedAt
 
   variants       ProductVariant[]
   components     ProductComponent[]
@@ -246,6 +248,21 @@ model Product {
   surplusPolicy          SurplusPolicy       @default(KEEP_FOR_STOCK) // default for extras on the last plate
   images                 ProductImage[]
   colourSlots            ProductColourSlot[]
+
+  @@index([categoryId])
+}
+
+// What a product is (Bookmark, Keychain, Frame...). Optional: a product with no
+// category shows under "Uncategorised". Deleting a category un-files its
+// products (SetNull), it never deletes them.
+model ProductCategory {
+  id        String   @id @default(cuid())
+  name      String   @unique
+  sortOrder Int      @default(0)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  products Product[]
 }
 
 // Staff-set bulk pricing: at minQty and above, the unit price for this product

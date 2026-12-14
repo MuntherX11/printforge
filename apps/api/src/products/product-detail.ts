@@ -319,7 +319,7 @@ export function buildProductDetail(raw: any, config: ProductConfig, pc: PairCont
     basePrice: p.basePrice, estimatedGrams: p.estimatedGrams, estimatedMinutes: p.estimatedMinutes, colorChanges: p.colorChanges,
     baseOptionLabel: p.baseOptionLabel ?? null, baseOptionSellable: p.baseOptionSellable ?? null,
     standardColourLabel: p.standardColourLabel ?? null, standardColourSellable: p.standardColourSellable ?? null,
-    surplusPolicy: p.surplusPolicy, defaultPrinterId: p.defaultPrinterId ?? null,
+    surplusPolicy: p.surplusPolicy, defaultPrinterId: p.defaultPrinterId ?? null, categoryId: p.categoryId ?? null,
     defaultPrinter: p.defaultPrinter
       ? { id: p.defaultPrinter.id, name: p.defaultPrinter.name, hourlyRate: p.defaultPrinter.hourlyRate, wattage: p.defaultPrinter.wattage, markupMultiplier: p.defaultPrinter.markupMultiplier }
       : null,

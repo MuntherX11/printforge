@@ -83,7 +83,7 @@ export function pairParam(raw: unknown, field: string): string | null {
 
 // ------------------------------------------------------------------ products
 
-export interface ProductCreateInput { name: string; description: string | null; sku: string | null; colorChanges: number; defaultPrinterId: string | null }
+export interface ProductCreateInput { name: string; description: string | null; sku: string | null; colorChanges: number; defaultPrinterId: string | null; categoryId: string | null }
 
 export function parseProductCreate(raw: unknown): ProductCreateInput {
   const b = asBody(raw);
@@ -93,6 +93,7 @@ export function parseProductCreate(raw: unknown): ProductCreateInput {
     sku: has(b, 'sku') ? nullableText(b.sku, 'sku', 64, false) : null,
     colorChanges: optionalNumber(b.colorChanges, 'colorChanges', { min: 0, max: 10_000, integer: true }) ?? 0,
     defaultPrinterId: has(b, 'defaultPrinterId') && b.defaultPrinterId !== '' ? idOrNull(b.defaultPrinterId, 'defaultPrinterId') : null,
+    categoryId: has(b, 'categoryId') && b.categoryId !== '' ? idOrNull(b.categoryId, 'categoryId') : null,
   };
 }
 
@@ -102,6 +103,7 @@ export interface ProductPatchInput {
   sku?: string | null;
   isActive?: boolean;
   defaultPrinterId?: string | null;
+  categoryId?: string | null;
   colorChanges?: number;
   surplusPolicy?: (typeof SURPLUS)[number];
   baseOptionLabel?: string | null;
@@ -119,6 +121,7 @@ export function parseProductPatch(raw: unknown): ProductPatchInput {
   if (has(b, 'sku')) out.sku = nullableText(b.sku, 'sku', 64, false);
   if (has(b, 'isActive')) out.isActive = bool(b.isActive, 'isActive');
   if (has(b, 'defaultPrinterId')) out.defaultPrinterId = b.defaultPrinterId === '' ? null : idOrNull(b.defaultPrinterId, 'defaultPrinterId');
+  if (has(b, 'categoryId')) out.categoryId = b.categoryId === '' ? null : idOrNull(b.categoryId, 'categoryId');
   if (has(b, 'colorChanges')) out.colorChanges = requiredNumber(b.colorChanges, 'colorChanges', { min: 0, max: 10_000, integer: true });
   if (has(b, 'surplusPolicy')) out.surplusPolicy = requiredEnum(b.surplusPolicy, 'surplusPolicy', SURPLUS);
   if (has(b, 'baseOptionLabel')) out.baseOptionLabel = nullableText(b.baseOptionLabel, 'baseOptionLabel', 40);

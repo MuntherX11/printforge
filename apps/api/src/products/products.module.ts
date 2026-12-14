@@ -8,6 +8,8 @@ import { SliceModule } from '../slice/slice.module';
 import { ColourSlotsController } from './colour-slots.controller';
 import { ColourSlotsService } from './colour-slots.service';
 import { ComponentFromModelService } from './component-from-model.service';
+import { ProductCategoriesController } from './product-categories.controller';
+import { ProductCategoriesService } from './product-categories.service';
 import { ProductComponentsService } from './product-components.service';
 import { ProductImageBackfillService } from './product-image-backfill.service';
 import { ProductImagesController } from './product-images.controller';
@@ -31,12 +33,12 @@ import { VariantsService } from './variants.service';
   imports: [CostingModule, FileParserModule, PartsModule, ChunkUploadsModule, CatalogCoreModule, forwardRef(() => SliceModule)],
   controllers: [
     ProductsController, ProductImagesController, VariantsController, ColourSlotsController, ProductImportsController, PlateLayoutsController,
-    ProductSourcesController,
+    ProductSourcesController, ProductCategoriesController,
   ],
   providers: [
     ProductsService, ProductComponentsService, VariantsService, ColourSlotsService,
     ProductOnboardingService, ProductImagesService, ProductImageBackfillService, PlateLayoutsService, PlateLayoutBackfillService,
-    OptionConversionService, PlateFilesService, ProductSourcesService, ComponentFromModelService,
+    OptionConversionService, PlateFilesService, ProductSourcesService, ComponentFromModelService, ProductCategoriesService,
   ],
   exports: [ProductsService, ProductImagesService, ProductComponentsService, PlateLayoutsService, PlateFilesService],
 })
